@@ -193,10 +193,28 @@ kotlin {
 // staged from this checkout (`:ns:assembleWasmNpm`) because its npm package is
 // not published; the others come from the npm packages the JS toolchain
 // installed.
+// The JS plugin's npm workspace layout moves the packages around, so resolve
+// the runtime files by name instead of a fixed path.
+val wasmRuntimePackages = rootProject.fileTree(rootProject.layout.buildDirectory.dir("wasm")) {
+    include("**/node_modules/@enaium/sdl-kmp/sdl_kmp_glue.js")
+    include("**/node_modules/@enaium/sdl-kmp/sdl_wasm.js")
+    include("**/node_modules/@enaium/sdl-kmp/sdl_wasm.wasm")
+    include("**/node_modules/@enaium/imgui-kmp/imgui_kmp_glue.js")
+    include("**/node_modules/@enaium/imgui-kmp/imgui_kmp_exports.js")
+    include("**/node_modules/@enaium/imgui-kmp/imgui_wasm.js")
+    include("**/node_modules/@enaium/imgui-kmp/imgui_wasm.wasm")
+    include("**/node_modules/@enaium/audio-io-kmp/audio-io-kmp-web.js")
+}
+val stagedNsNpm = rootProject.layout.projectDirectory.dir("ns/build/npm")
+
 val copyWasmAssets by tasks.registering {
     description = "Copies the SDL, imgui, audio and NS Emscripten runtimes next to the page."
     dependsOn(":kotlinWasmNpmInstall", ":ns:assembleWasmNpm")
     val output = layout.buildDirectory.dir("generated/wasmResources")
+    // Without declared inputs Gradle keeps an old copy when a dependency's npm
+    // package changes, mixing a new klib with the previous glue.
+    inputs.files(wasmRuntimePackages)
+    inputs.dir(stagedNsNpm)
     outputs.dir(output)
     doLast {
         val dir = output.get().asFile
@@ -204,25 +222,13 @@ val copyWasmAssets by tasks.registering {
         dir.deleteRecursively()
         dir.mkdirs()
         copy {
-            from(rootProject.layout.projectDirectory.dir("ns/build/npm")) {
+            from(stagedNsNpm) {
                 include("webrtc_ns_kmp_glue.js", "webrtc_ns_wasm.js", "webrtc_ns_wasm.wasm")
             }
             into(dir)
         }
-        // The JS plugin's npm workspace layout moves the packages around, so
-        // resolve the runtime files by name instead of a fixed path.
-        val packages = rootProject.fileTree(rootProject.layout.buildDirectory.dir("wasm")) {
-            include("**/node_modules/@enaium/sdl-kmp/sdl_kmp_glue.js")
-            include("**/node_modules/@enaium/sdl-kmp/sdl_wasm.js")
-            include("**/node_modules/@enaium/sdl-kmp/sdl_wasm.wasm")
-            include("**/node_modules/@enaium/imgui-kmp/imgui_kmp_glue.js")
-            include("**/node_modules/@enaium/imgui-kmp/imgui_kmp_exports.js")
-            include("**/node_modules/@enaium/imgui-kmp/imgui_wasm.js")
-            include("**/node_modules/@enaium/imgui-kmp/imgui_wasm.wasm")
-            include("**/node_modules/@enaium/audio-io-kmp/audio-io-kmp-web.js")
-        }
         copy {
-            from(packages.files.groupBy { it.name }.map { it.value.first() })
+            from(wasmRuntimePackages.files.groupBy { it.name }.map { it.value.first() })
             into(dir)
         }
     }

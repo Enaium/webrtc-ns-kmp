@@ -158,12 +158,19 @@ object ImGuiSdlApp {
                     RendererFrameBackend(window)
                 }
                 try {
+                    // ImGui 1.93 selects the default font flavour (bitmap or
+                    // vector) from the framebuffer scale when AddFontDefault
+                    // runs, and asserts if that heuristic changes by frame 2.
+                    // Prime it with the backend's scale so both sides agree.
+                    val io = ImGui.getIO()
+                    io.displayFramebufferScale = platform.framebufferScale
+
                     // Bake the font at the host's UI scale - the display
                     // density on Android, none on desktop - and at the
                     // display's pixel density on top of that, so a 2712 px
                     // phone gets touch sized text and a Retina screen crisp
                     // glyphs.
-                    val fonts = ImGui.getIO().fonts
+                    val fonts = io.fonts
                     val density = maxOf(platform.framebufferScale.x, platform.framebufferScale.y, 1f)
                     fonts.addFontDefault(
                         ImFontConfig(
